@@ -1,0 +1,24 @@
+name: NEXA Terminal
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: termux/termux-app
+          ref: v0.118.3
+          path: termux-app
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Vestir com a cara do NEXA
+        run: bash nexa/patch.sh termux-app
+      - name: Compilar
+        run: cd termux-app && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NEXA-Terminal
+          path: termux-app/app/build/outputs/apk/debug/*.apk

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nexa_nome">NEXA Terminal</string>
+    <color name="nexa_fundo">#0E0F0C</color>
+</resources>
