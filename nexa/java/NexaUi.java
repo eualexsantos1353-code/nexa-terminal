@@ -126,6 +126,7 @@ public final class NexaUi {
     private void montar() {
         ViewGroup content = act.findViewById(android.R.id.content);
         if (content == null || content.getChildCount() == 0 || content.getTag() != null) return;
+        if (content.findViewWithTag("nexa-raiz") != null) return;
         content.setTag("nexa");
         original = content.getChildAt(0);
         content.removeView(original);
@@ -133,6 +134,7 @@ public final class NexaUi {
         LinearLayout raiz = new LinearLayout(act);
         raiz.setOrientation(LinearLayout.VERTICAL);
         raiz.setBackgroundColor(BG);
+        raiz.setTag("nexa-raiz");
 
         FrameLayout palco = new FrameLayout(act);
         raiz.addView(palco, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -241,6 +243,7 @@ public final class NexaUi {
 
     private View criarFab() {
         fab = new ImageView(act);
+        fab.setTag("nexa-fab");
         fab.setImageResource(com.termux.R.mipmap.nexa_launcher);
         fab.setPadding(dp(6), dp(6), dp(6), dp(6));
         fab.setBackground(fundo(CARD, 32, LIME));
@@ -452,6 +455,10 @@ public final class NexaUi {
     }
 
     private void cartao(LinearLayout lista, int corPonto, String nome, String sub, String acao, View.OnClickListener clique) {
+        cartao(lista, corPonto, nome, sub, acao, clique, null);
+    }
+
+    private void cartao(LinearLayout lista, int corPonto, String nome, String sub, String acao, View.OnClickListener clique, String link) {
         LinearLayout c = new LinearLayout(act);
         c.setGravity(Gravity.CENTER_VERTICAL);
         c.setPadding(dp(14), dp(12), dp(12), dp(12));
@@ -471,7 +478,32 @@ public final class NexaUi {
         if (acao != null) c.addView(botao(acao, true, clique), new LinearLayout.LayoutParams(-2, dp(38)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(10);
+        if (link != null) {
+            c.setOnLongClickListener(v -> {
+                try {
+                    act.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link)));
+                } catch (Throwable ignored) {
+                }
+                return true;
+            });
+        }
         lista.addView(c, lp);
+    }
+
+    private static String horaLocal(String iso) {
+        try {
+            java.text.SimpleDateFormat in = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US);
+            in.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            java.util.Date d = in.parse(iso);
+            Calendar c = Calendar.getInstance();
+            int hoje = c.get(Calendar.DAY_OF_YEAR);
+            c.setTime(d);
+            String hm = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(d);
+            if (c.get(Calendar.DAY_OF_YEAR) == hoje) return "hoje " + hm;
+            return new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US).format(d);
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     private void mostrarZips() {
@@ -518,17 +550,20 @@ public final class NexaUi {
             ui.post(() -> {
                 l.removeView(carregando);
                 if (e != null && runs.isEmpty()) l.addView(texto("\n" + e, 14, ERRO, false, false));
+                if (!runs.isEmpty()) l.addView(texto("Segure um cartão para abrir no navegador.", 12, DIM, false, false));
                 for (String[] r : runs) {
                     boolean rodando = !"completed".equals(r[4]);
                     boolean ok = "success".equals(r[5]);
-                    int cor = rodando ? AMBAR : ok ? LIME : ERRO;
-                    String estado = rodando ? "compilando…" : ok ? "deu certo" : "falhou";
-                    String hora = r[6].length() >= 16 ? r[6].substring(11, 16).replace("T", "") : "";
-                    String app = r[0].endsWith("nexa-terminal") ? "NEXA Terminal" : "NEXA";
-                    cartao(l, cor, app + " · " + r[3], estado + " · " + hora + " UTC", ok ? "Baixar" : "Ver",
-                        v -> comando(ok && !r[0].endsWith("nexa-terminal")
-                            ? "rm -f ~/storage/downloads/NEXA.apk; gh run download " + r[1] + " -R " + r[0] + " --name NEXA-apk -D ~/storage/downloads/ && termux-open ~/storage/downloads/NEXA.apk"
-                            : "gh run view " + r[1] + " -R " + r[0]));
+                    boolean cancelado = "cancelled".equals(r[5]) || "skipped".equals(r[5]);
+                    boolean term = r[0].endsWith("nexa-terminal");
+                    int cor = rodando ? AMBAR : ok ? LIME : cancelado ? DIM : ERRO;
+                    String estado = rodando ? "compilando…" : ok ? "deu certo" : cancelado ? "cancelado" : "falhou";
+                    String baixar = term
+                        ? "rm -rf ~/storage/downloads/nexa-terminal; gh run download " + r[1] + " -R " + r[0] + " -n NEXA-Terminal -D ~/storage/downloads/nexa-terminal/ && termux-open ~/storage/downloads/nexa-terminal/*arm64-v8a*.apk"
+                        : "rm -f ~/storage/downloads/NEXA.apk; gh run download " + r[1] + " -R " + r[0] + " --name NEXA-apk -D ~/storage/downloads/ && termux-open ~/storage/downloads/NEXA.apk";
+                    cartao(l, cor, (term ? "NEXA Terminal" : "NEXA") + " · " + r[3], estado + " · " + horaLocal(r[6]), ok ? "Baixar" : "Ver",
+                        v -> comando(ok ? baixar : "gh run view " + r[1] + " -R " + r[0]),
+                        "https://github.com/" + r[0] + "/actions/runs/" + r[1]);
                 }
             });
         }).start();
