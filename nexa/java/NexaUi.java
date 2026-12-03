@@ -73,7 +73,18 @@ public final class NexaUi {
 
     public static void attach(Activity a) {
         try {
+            if (new File(HOME + "/.nexa/sem-layout").exists()) return;
+            final android.content.SharedPreferences sp = a.getSharedPreferences("nexa_ui", 0);
+            int quedas = sp.getInt("quedas", 0);
+            if (sp.getBoolean("montando", false)) quedas++;
+            if (quedas >= 2) {
+                sp.edit().putBoolean("montando", false).putInt("quedas", quedas).commit();
+                return; // caiu 2 vezes: fica com a tela normal do Termux
+            }
+            sp.edit().putBoolean("montando", true).putInt("quedas", quedas).commit();
             new NexaUi(a).montar();
+            new Handler(Looper.getMainLooper()).postDelayed(
+                () -> sp.edit().putBoolean("montando", false).putInt("quedas", 0).commit(), 8000);
         } catch (Throwable t) {
             // se algo der errado, o Termux continua como era
         }
@@ -129,7 +140,9 @@ public final class NexaUi {
         paginaTerm = new LinearLayout(act);
         paginaTerm.setOrientation(LinearLayout.VERTICAL);
         paginaTerm.addView(criarPainel());
-        paginaTerm.addView(original, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        FrameLayout casca = new FrameLayout(act);
+        casca.addView(original, new FrameLayout.LayoutParams(-1, -1));
+        paginaTerm.addView(casca, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         FrameLayout p0 = new FrameLayout(act);
         p0.addView(paginaTerm, new FrameLayout.LayoutParams(-1, -1));
         p0.addView(criarFab());
@@ -381,6 +394,7 @@ public final class NexaUi {
 
     private void vigiarTeclado(View raiz) {
         raiz.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            try {
             Rect r = new Rect();
             raiz.getWindowVisibleDisplayFrame(r);
             int alto = raiz.getRootView().getHeight();
@@ -390,6 +404,8 @@ public final class NexaUi {
                 nav.setVisibility(vis);
                 fab.setVisibility(vis);
                 if (painelAberto) painelCorpo.setVisibility(vis);
+            }
+            } catch (Throwable ignored) {
             }
         });
     }
