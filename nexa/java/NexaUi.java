@@ -14,6 +14,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -159,6 +160,24 @@ public final class NexaUi {
 
         atualizarPainel();
         vigiarTeclado(raiz);
+        // nexa-terminal-4: respeita a barra de cima (relógio) e a de gestos; tira o espaço vazio sobre o terminal
+        raiz.setOnApplyWindowInsetsListener((v, ins) -> {
+            try {
+                int t = ins.getSystemWindowInsetTop(), b = ins.getSystemWindowInsetBottom();
+                int alto = v.getRootView().getHeight();
+                boolean teclado = b > (alto > 0 ? alto * 0.2 : dp(200));
+                v.setPadding(0, t, 0, 0);
+                nav.setPadding(dp(4), dp(6), dp(4), dp(8) + (teclado ? 0 : b));
+                WindowInsets r = ins.replaceSystemWindowInsets(ins.getSystemWindowInsetLeft(), 0,
+                    ins.getSystemWindowInsetRight(), teclado ? b : 0);
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).dispatchApplyWindowInsets(r);
+                return ins.consumeSystemWindowInsets();
+            } catch (Throwable e) {
+                return ins;
+            }
+        });
+        raiz.requestApplyInsets();
     }
 
     private View criarPainel() {
