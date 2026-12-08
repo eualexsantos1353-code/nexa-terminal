@@ -12,6 +12,7 @@ import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -237,7 +238,10 @@ public final class NexaUi {
         al.topMargin = dp(10);
         painelCorpo.addView(ap, al);
         painel.addView(painelCorpo);
-        painel.setOnClickListener(v -> atualizarPainel());
+        painel.setOnClickListener(v -> {
+            if (fabEscondido) mostrarFab();
+            atualizarPainel();
+        });
         return painel;
     }
 
@@ -252,7 +256,76 @@ public final class NexaUi {
         fl.setMargins(0, 0, dp(14), dp(110));
         fab.setLayoutParams(fl);
         fab.setOnClickListener(v -> menuComandos());
+        // nexa-terminal-6: o Nexi flutuante não atrapalha o print — fica quase invisível parado,
+        // dá para arrastar para um canto (a posição fica guardada) e segurar esconde até tocar no painel de cima.
+        final android.content.SharedPreferences sp = act.getSharedPreferences("nexa_ui", 0);
+        fab.setTranslationX(sp.getFloat("fab_x", 0));
+        fab.setTranslationY(sp.getFloat("fab_y", 0));
+        final float[] ini = new float[4];
+        final boolean[] arrastou = {false};
+        fab.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    ini[0] = e.getRawX(); ini[1] = e.getRawY(); ini[2] = v.getTranslationX(); ini[3] = v.getTranslationY();
+                    arrastou[0] = false;
+                    acordarFab();
+                    return false;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = e.getRawX() - ini[0], dy = e.getRawY() - ini[1];
+                    if (!arrastou[0] && Math.hypot(dx, dy) > dp(10)) arrastou[0] = true;
+                    if (arrastou[0]) {
+                        v.setTranslationX(ini[2] + dx);
+                        v.setTranslationY(ini[3] + dy);
+                        v.cancelLongPress();
+                        return true;
+                    }
+                    return false;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (arrastou[0]) {
+                        sp.edit().putFloat("fab_x", v.getTranslationX()).putFloat("fab_y", v.getTranslationY()).apply();
+                        v.setPressed(false);
+                        acordarFab();
+                        return true;
+                    }
+                    acordarFab();
+                    return false;
+            }
+            return false;
+        });
+        fab.setOnLongClickListener(v -> {
+            fabEscondido = true;
+            fab.setVisibility(View.GONE);
+            android.widget.Toast.makeText(act, "Nexi escondido. Toque no painel de cima para ele voltar.", android.widget.Toast.LENGTH_LONG).show();
+            return true;
+        });
+        acordarFab();
         return fab;
+    }
+
+    private boolean fabEscondido = false;
+    private final Runnable apagarFab = () -> {
+        try {
+            if (fab != null) fab.animate().alpha(0.18f).scaleX(0.82f).scaleY(0.82f).setDuration(400).start();
+        } catch (Throwable ignored) {
+        }
+    };
+
+    private void acordarFab() {
+        if (fab == null) return;
+        ui.removeCallbacks(apagarFab);
+        fab.animate().cancel();
+        fab.setAlpha(1f);
+        fab.setScaleX(1f);
+        fab.setScaleY(1f);
+        ui.postDelayed(apagarFab, 3500);
+    }
+
+    private void mostrarFab() {
+        if (fab == null) return;
+        fabEscondido = false;
+        fab.setVisibility(View.VISIBLE);
+        acordarFab();
     }
 
     private View criarNav() {
@@ -424,7 +497,7 @@ public final class NexaUi {
             int vis = teclado ? View.GONE : View.VISIBLE;
             if (nav.getVisibility() != vis) {
                 nav.setVisibility(vis);
-                fab.setVisibility(vis);
+                if (!fabEscondido) fab.setVisibility(vis);
                 if (painelAberto) painelCorpo.setVisibility(vis);
             }
             } catch (Throwable ignored) {
