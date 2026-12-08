@@ -149,7 +149,7 @@ public final class NexaUi {
         paginaTerm.addView(casca, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         FrameLayout p0 = new FrameLayout(act);
         p0.addView(paginaTerm, new FrameLayout.LayoutParams(-1, -1));
-        p0.addView(criarFab());
+        // nexa-terminal-7: sem Nexi flutuante — os comandos abrem tocando no Nexi do painel de cima
         paginas[0] = p0;
         for (int i = 1; i < 4; i++) {
             paginas[i] = new FrameLayout(act);
@@ -197,6 +197,8 @@ public final class NexaUi {
         ImageView nexi = new ImageView(act);
         nexi.setImageResource(com.termux.R.mipmap.nexa_launcher);
         topo.addView(nexi, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        nexi.setContentDescription("Comandos do Nexi");
+        nexi.setOnClickListener(v -> menuComandos());
         LinearLayout tx = new LinearLayout(act);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.setPadding(dp(10), 0, 0, 0);
@@ -204,11 +206,14 @@ public final class NexaUi {
         painelResumo = texto("", 13, DIM, false, false);
         tx.addView(painelResumo);
         topo.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView seta = texto("▴", 16, FG, true, false);
+        tx.setOnClickListener(v -> menuComandos());
+        painelAberto = act.getSharedPreferences("nexa_ui", 0).getBoolean("painel_aberto", false); // nexa-terminal-8: limpo por padrão
+        TextView seta = texto(painelAberto ? "▴" : "▾", 16, FG, true, false);
         seta.setGravity(Gravity.CENTER);
         seta.setBackground(fundo(CARD2, 18, 0));
         seta.setOnClickListener(v -> {
             painelAberto = !painelAberto;
+            act.getSharedPreferences("nexa_ui", 0).edit().putBoolean("painel_aberto", painelAberto).apply();
             painelCorpo.setVisibility(painelAberto ? View.VISIBLE : View.GONE);
             seta.setText(painelAberto ? "▴" : "▾");
         });
@@ -238,6 +243,7 @@ public final class NexaUi {
         al.topMargin = dp(10);
         painelCorpo.addView(ap, al);
         painel.addView(painelCorpo);
+        painelCorpo.setVisibility(painelAberto ? View.VISIBLE : View.GONE);
         painel.setOnClickListener(v -> {
             if (fabEscondido) mostrarFab();
             atualizarPainel();
@@ -427,6 +433,7 @@ public final class NexaUi {
                 else if (w == 4) abrirAbasDoTermux();
                 else {
                     painelAberto = !painelAberto;
+                    act.getSharedPreferences("nexa_ui", 0).edit().putBoolean("painel_aberto", painelAberto).apply();
                     painelCorpo.setVisibility(painelAberto ? View.VISIBLE : View.GONE);
                 }
             })
@@ -482,7 +489,7 @@ public final class NexaUi {
                 stats[1].setText(jar < 0 ? "—" : jar + " ✓");
                 stats[2].setText(e == 0 ? "em dia" : e + " novo" + (e > 1 ? "s" : ""));
                 stats[2].setTextColor(e == 0 ? LIME : AMBAR);
-                painelResumo.setText(e == 0 ? "tudo em dia" : e + " zip(s) esperando");
+                painelResumo.setText((e == 0 ? "tudo em dia" : e + " zip(s) esperando") + " · toque em mim");
             });
         }).start();
     }
@@ -497,7 +504,7 @@ public final class NexaUi {
             int vis = teclado ? View.GONE : View.VISIBLE;
             if (nav.getVisibility() != vis) {
                 nav.setVisibility(vis);
-                if (!fabEscondido) fab.setVisibility(vis);
+                if (fab != null && !fabEscondido) fab.setVisibility(vis);
                 if (painelAberto) painelCorpo.setVisibility(vis);
             }
             } catch (Throwable ignored) {
